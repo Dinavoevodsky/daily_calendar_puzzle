@@ -3,6 +3,7 @@ import { cn } from "@/lib/utils";
 import { type PieceShape } from "@/lib/puzzle";
 import { RotateCw, FlipHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useRef } from "react";
 
 interface DraggablePieceProps {
   piece: PieceShape;
@@ -29,13 +30,22 @@ export function DraggablePiece({
   const maxR = Math.max(...cells.map(p => p[0]));
   const maxC = Math.max(...cells.map(p => p[1]));
   
-  // Cell size in pixels (should match Board cell size approx)
-  // We use a fixed size for the piece visualization itself to ensure it looks consistent
   const BASE_CELL_SIZE = 48; // Use the desktop size as base
   const GAP = 4;
   
   const width = (maxC + 1) * (BASE_CELL_SIZE + GAP);
   const height = (maxR + 1) * (BASE_CELL_SIZE + GAP);
+
+  // Store click offset relative to piece origin (in grid units)
+  const offsetRef = useRef<{ r: number, c: number }>({ r: 0, c: 0 });
+
+  const handlePointerDown = (e: React.PointerEvent) => {
+    // Determine which cell was clicked
+    const target = e.target as HTMLElement;
+    const r = parseInt(target.getAttribute("data-piece-r") || "0");
+    const c = parseInt(target.getAttribute("data-piece-c") || "0");
+    offsetRef.current = { r, c };
+  };
 
   return (
     <div className="relative flex flex-col items-center group">
@@ -64,10 +74,11 @@ export function DraggablePiece({
 
       <motion.div
         drag
-        dragSnapToOrigin={false} // We handle placement manually
+        dragSnapToOrigin={true} // Changed to true so it bounces back on invalid/no-op drop
         whileDrag={{ scale: 1.1, zIndex: 100, cursor: "grabbing" }}
         whileHover={{ cursor: "grab", scale: 1.02 }}
         onDragStart={onDragStart}
+        onPointerDown={handlePointerDown}
         onDragEnd={(_, info) => {
             const dropX = info.point.x;
             const dropY = info.point.y;
@@ -77,10 +88,16 @@ export function DraggablePiece({
             const cell = elements.find(el => el.hasAttribute("data-grid-cell"));
             
             if (cell) {
-                const r = parseInt(cell.getAttribute("data-r") || "-1");
-                const c = parseInt(cell.getAttribute("data-c") || "-1");
-                if (r !== -1 && c !== -1) {
-                    onDragEnd(r, c);
+                const targetR = parseInt(cell.getAttribute("data-r") || "-1");
+                const targetC = parseInt(cell.getAttribute("data-c") || "-1");
+                
+                if (targetR !== -1 && targetC !== -1) {
+                    // Apply offset so the grabbed part of the piece lands on the target cell
+                    // The piece's origin (0,0) will be at (targetR - offsetR, targetC - offsetC)
+                    const finalR = targetR - offsetRef.current.r;
+                    const finalC = targetC - offsetRef.current.c;
+                    
+                    onDragEnd(finalR, finalC);
                     return;
                 }
             }
@@ -92,6 +109,8 @@ export function DraggablePiece({
         {cells.map(([r, c], i) => (
           <div
             key={i}
+            data-piece-r={r}
+            data-piece-c={c}
             className={cn(
               "absolute rounded-sm border border-black/10 shadow-sm",
               piece.color

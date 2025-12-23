@@ -164,11 +164,10 @@ export default function Home() {
     const cells = currentPieceState ? currentPieceState.cells : (pieceDef?.cells || []);
 
     if (r === -1 || c === -1) {
-      // Invalid drop (outside grid) -> Remove from board if it was on board
-      if (currentPieceState) {
-        saveHistory();
-        setPlacedPieces(prev => prev.filter(p => p.id !== id));
-      }
+      // Invalid drop (outside grid)
+      // IF it was on the board (currentPieceState exists), we DO NOT remove it.
+      // We just return, and Framer Motion's dragSnapToOrigin={true} will bounce it back to its old position.
+      // IF it was in the tray (currentPieceState undefined), we also return, and it bounces back to tray.
       return;
     }
 
@@ -210,11 +209,14 @@ export default function Home() {
       });
       // Sound effect here if allowed
     } else {
+      // Invalid placement logic:
+      // Just return. Framer Motion handles the snap back visually.
+      // We don't remove it from the board.
       toast({
         title: "Invalid Placement",
-        description: "Pieces cannot overlap, go out of bounds, or cover the target date.",
+        description: "Pieces cannot overlap or go out of bounds.",
         variant: "destructive",
-        duration: 2000
+        duration: 1000 // Short duration
       });
     }
   };
