@@ -3,6 +3,7 @@ import { useSearch } from "wouter";
 import { Board } from "@/components/Board";
 import { DraggablePiece } from "@/components/DraggablePiece";
 import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { 
   solvePuzzle, 
   CELL_LABELS, 
@@ -15,7 +16,7 @@ import {
   isValidCell
 } from "@/lib/puzzle";
 import { cn } from "@/lib/utils";
-import { Loader2, Play, RotateCcw, Share2, Undo2, Trash2 } from "lucide-react";
+import { Loader2, Play, Undo2, Trash2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
 type PlacedPieceState = {
@@ -75,7 +76,6 @@ export default function Home() {
   useEffect(() => {
     const updateSize = () => {
         if (boardRef.current) {
-            // Find first cell
             const firstCell = boardRef.current.querySelector('[data-grid-cell="true"]');
             if (firstCell) {
                 const rect = firstCell.getBoundingClientRect();
@@ -87,10 +87,10 @@ export default function Home() {
     updateSize();
     window.addEventListener("resize", updateSize);
     return () => window.removeEventListener("resize", updateSize);
-  }, []); // Run once on mount and on resize
+  }, []);
 
   const saveHistory = () => {
-    setHistory(prev => [...prev.slice(-10), placedPieces]); // Keep last 10
+    setHistory(prev => [...prev.slice(-10), placedPieces]);
   };
 
   const handleUndo = () => {
@@ -100,18 +100,20 @@ export default function Home() {
     setHistory(prev => prev.slice(0, -1));
   };
 
-  const handleCellClick = (label: string, r: number, c: number) => {
-    // If auto mode is active, switch to manual and reset board?
+  const handleMonthChange = (month: string) => {
     if (mode === "auto") {
-        setMode("manual");
-        setSolvedBoard(null);
+      setMode("manual");
+      setSolvedBoard(null);
     }
+    setTargetDate(prev => ({ ...prev, month }));
+  };
 
-    if (MONTHS.includes(label)) {
-      setTargetDate(prev => ({ ...prev, month: label }));
-    } else if (DAYS.includes(label)) {
-      setTargetDate(prev => ({ ...prev, day: label }));
+  const handleDayChange = (day: string) => {
+    if (mode === "auto") {
+      setMode("manual");
+      setSolvedBoard(null);
     }
+    setTargetDate(prev => ({ ...prev, day }));
   };
 
   const handleSolve = async () => {
@@ -156,18 +158,13 @@ export default function Home() {
   };
 
   const handlePieceDrop = (id: string, r: number, c: number) => {
-    // Validate drop
     const currentPieceState = placedPieces.find(p => p.id === id);
     const pieceDef = PIECES.find(p => p.id === id);
     
-    // If it's a new piece from tray, use default cells
     const cells = currentPieceState ? currentPieceState.cells : (pieceDef?.cells || []);
 
     if (r === -1 || c === -1) {
-      // Invalid drop (outside grid)
-      // IF it was on the board (currentPieceState exists), we DO NOT remove it.
-      // We just return, and Framer Motion's dragSnapToOrigin={true} will bounce it back to its old position.
-      // IF it was in the tray (currentPieceState undefined), we also return, and it bounces back to tray.
+      // Invalid drop - piece bounces back via framer-motion
       return;
     }
 
@@ -177,13 +174,11 @@ export default function Home() {
       const nr = r + dr;
       const nc = c + dc;
       
-      // Check grid bounds/voids
       if (!isValidCell(nr, nc)) {
         isValidPlacement = false;
         break;
       }
       
-      // Check overlap with other pieces
       const isOverlapping = placedPieces.some(p => 
         p.id !== id && p.cells.some(([pdr, pdc]) => (p.r + pdr) === nr && (p.c + pdc) === nc)
       );
@@ -193,7 +188,6 @@ export default function Home() {
          break;
       }
 
-      // Check overlap with target date
       const label = CELL_LABELS[`${nr},${nc}`];
       if (label === targetDate.month || label === targetDate.day) {
         isValidPlacement = false;
@@ -207,16 +201,12 @@ export default function Home() {
         const others = prev.filter(p => p.id !== id);
         return [...others, { id, r, c, cells }];
       });
-      // Sound effect here if allowed
     } else {
-      // Invalid placement logic:
-      // Just return. Framer Motion handles the snap back visually.
-      // We don't remove it from the board.
       toast({
         title: "Invalid Placement",
         description: "Pieces cannot overlap or go out of bounds.",
         variant: "destructive",
-        duration: 1000 // Short duration
+        duration: 1000
       });
     }
   };
@@ -227,7 +217,6 @@ export default function Home() {
 
     const newCells = rotateCells(piece.cells);
     
-    // Check if new cells valid at current position
     let isValid = true;
     for (const [dr, dc] of newCells) {
       const nr = piece.r + dr;
@@ -251,7 +240,6 @@ export default function Home() {
     if (!piece) return;
     
     const newCells = flipCells(piece.cells);
-    // Check validity
     let isValid = true;
     for (const [dr, dc] of newCells) {
       const nr = piece.r + dr;
@@ -276,15 +264,11 @@ export default function Home() {
     setSelectedPieceId(null);
   }
 
-  // Determine which pieces are in the "Tray"
   const trayPieces = PIECES.filter(p => !placedPieces.some(pp => pp.id === p.id));
 
-  // Constants for sizing
-  const GAP = 4; // gap-1 in Tailwind is 0.25rem = 4px
-  // Grid width = 7 * CELL_SIZE + 6 * GAP + 2 * padding(8px)
+  const GAP = 4;
   const BOARD_PADDING = 8; 
   
-  // Wait for initial measurement before showing pieces overlay
   const isReady = cellSize > 0;
 
   return (
@@ -301,16 +285,30 @@ export default function Home() {
       <main className="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-[1fr_350px] gap-8 items-start">
         {/* Left: Board Area */}
         <section className="flex flex-col items-center space-y-6">
-            {/* Top Controls: Date & Reset */}
-            <div className="w-full max-w-md flex items-center justify-between px-4 bg-card/50 p-2 rounded-lg border border-border">
-                <div className="flex gap-2 text-xl font-display font-bold text-foreground items-center">
-                    <span className={targetDate.month ? "text-primary" : "text-muted-foreground/30"}>
-                        {targetDate.month || "Month"}
-                    </span>
-                    <span className="text-muted-foreground/30">/</span>
-                    <span className={targetDate.day ? "text-primary" : "text-muted-foreground/30"}>
-                        {targetDate.day || "Day"}
-                    </span>
+            {/* Top Controls: Date Pickers & Reset */}
+            <div className="w-full max-w-md flex items-center justify-between gap-4 px-4 bg-card/50 p-3 rounded-lg border border-border">
+                <div className="flex gap-2 items-center">
+                    <Select value={targetDate.month || undefined} onValueChange={handleMonthChange}>
+                        <SelectTrigger className="w-[100px] font-bold">
+                            <SelectValue placeholder="Month" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            {MONTHS.map(m => (
+                                <SelectItem key={m} value={m}>{m}</SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
+                    <span className="text-muted-foreground font-bold">/</span>
+                    <Select value={targetDate.day || undefined} onValueChange={handleDayChange}>
+                        <SelectTrigger className="w-[80px] font-bold">
+                            <SelectValue placeholder="Day" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            {DAYS.map(d => (
+                                <SelectItem key={d} value={d}>{d}</SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
                 </div>
                 <div className="flex gap-2">
                     {mode === "manual" && (
@@ -326,30 +324,23 @@ export default function Home() {
 
             {/* The Board Container */}
             <div className="relative">
-                {/* Board Component (Grid + Target Dates) */}
                 <Board 
                     ref={boardRef}
                     board={mode === "auto" ? solvedBoard : null}
                     placedPieces={mode === "manual" ? placedPieces : []}
                     targetDate={targetDate} 
-                    onCellClick={handleCellClick}
                     className="shadow-2xl z-0"
                 />
                 
-                {/* Overlay Layer for Placed Pieces (Interactive) */}
-                {/* Matches the board dimensions exactly using measured cell size */}
                 {isReady && mode === "manual" && (
                     <div className="absolute inset-0 z-20 pointer-events-none">
                          {placedPieces.map(p => {
                             const pieceDef = PIECES.find(pd => pd.id === p.id);
                             if (!pieceDef) return null;
                             
-                            // Calculate exact pixel position
                             const left = p.c * (cellSize + GAP) + BOARD_PADDING; 
                             const top = p.r * (cellSize + GAP) + BOARD_PADDING; 
 
-                            // Scale piece visual to match board cell size
-                            // Base cell size in DraggablePiece is 48. We need to scale it.
                             const scale = cellSize / 48;
 
                             return (
@@ -427,12 +418,12 @@ export default function Home() {
                 <div key={p.id} className="relative cursor-grab active:cursor-grabbing p-2 hover:bg-accent/20 rounded-lg transition-colors">
                    <DraggablePiece 
                         piece={p} 
-                        cells={p.cells} // Default shape
+                        cells={p.cells}
                         onRotate={() => {}} 
                         onFlip={() => {}}
                         onDragStart={() => handleDragStart(p.id)}
                         onDragEnd={(r, c) => handlePieceDrop(p.id, r, c)}
-                        scale={0.7} // Smaller in tray
+                        scale={0.7}
                    />
                 </div>
               ))}
@@ -448,8 +439,8 @@ export default function Home() {
              <p><strong>How to play:</strong> Cover every square except the selected Month and Day.</p>
              <ul className="list-disc list-inside mt-2 space-y-1">
                 <li>Drag pieces to grid.</li>
-                <li>Tap piece to select.</li>
-                <li>Use controls to rotate/flip.</li>
+                <li>Hover piece to rotate/flip.</li>
+                <li>Use dropdowns to change date.</li>
              </ul>
            </div>
         </section>

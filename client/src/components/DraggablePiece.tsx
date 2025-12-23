@@ -1,4 +1,4 @@
-import { motion } from "framer-motion";
+import { motion, useMotionValue, useTransform, animate } from "framer-motion";
 import { cn } from "@/lib/utils";
 import { type PieceShape } from "@/lib/puzzle";
 import { RotateCw, FlipHorizontal } from "lucide-react";
@@ -38,6 +38,10 @@ export function DraggablePiece({
 
   // Store click offset relative to piece origin (in grid units)
   const offsetRef = useRef<{ r: number, c: number }>({ r: 0, c: 0 });
+  
+  // Motion values for manual position control
+  const x = useMotionValue(0);
+  const y = useMotionValue(0);
 
   const handlePointerDown = (e: React.PointerEvent) => {
     // Determine which cell was clicked
@@ -45,6 +49,37 @@ export function DraggablePiece({
     const r = parseInt(target.getAttribute("data-piece-r") || "0");
     const c = parseInt(target.getAttribute("data-piece-c") || "0");
     offsetRef.current = { r, c };
+  };
+
+  const handleDragEnd = (_: any, info: any) => {
+    const dropX = info.point.x;
+    const dropY = info.point.y;
+    
+    // Use elementsFromPoint to pierce through the dragged element
+    const elements = document.elementsFromPoint(dropX, dropY);
+    const cell = elements.find(el => el.hasAttribute("data-grid-cell"));
+    
+    if (cell) {
+      const targetR = parseInt(cell.getAttribute("data-r") || "-1");
+      const targetC = parseInt(cell.getAttribute("data-c") || "-1");
+      
+      if (targetR !== -1 && targetC !== -1) {
+        // Apply offset so the grabbed part of the piece lands on the target cell
+        const finalR = targetR - offsetRef.current.r;
+        const finalC = targetC - offsetRef.current.c;
+        
+        onDragEnd(finalR, finalC);
+        // Reset position after successful drop (state update will reposition)
+        x.set(0);
+        y.set(0);
+        return;
+      }
+    }
+    
+    // Invalid drop - animate back to origin
+    animate(x, 0, { type: "spring", stiffness: 500, damping: 30 });
+    animate(y, 0, { type: "spring", stiffness: 500, damping: 30 });
+    onDragEnd(-1, -1);
   };
 
   return (
@@ -74,37 +109,17 @@ export function DraggablePiece({
 
       <motion.div
         drag
-        dragSnapToOrigin={true} // Changed to true so it bounces back on invalid/no-op drop
+        dragElastic={0.1}
+        dragMomentum={false}
+        style={{ x, y }}
         whileDrag={{ scale: 1.1, zIndex: 100, cursor: "grabbing" }}
         whileHover={{ cursor: "grab", scale: 1.02 }}
         onDragStart={onDragStart}
         onPointerDown={handlePointerDown}
-        onDragEnd={(_, info) => {
-            const dropX = info.point.x;
-            const dropY = info.point.y;
-            
-            // Use elementsFromPoint to pierce through the dragged element
-            const elements = document.elementsFromPoint(dropX, dropY);
-            const cell = elements.find(el => el.hasAttribute("data-grid-cell"));
-            
-            if (cell) {
-                const targetR = parseInt(cell.getAttribute("data-r") || "-1");
-                const targetC = parseInt(cell.getAttribute("data-c") || "-1");
-                
-                if (targetR !== -1 && targetC !== -1) {
-                    // Apply offset so the grabbed part of the piece lands on the target cell
-                    // The piece's origin (0,0) will be at (targetR - offsetR, targetC - offsetC)
-                    const finalR = targetR - offsetRef.current.r;
-                    const finalC = targetC - offsetRef.current.c;
-                    
-                    onDragEnd(finalR, finalC);
-                    return;
-                }
-            }
-            onDragEnd(-1, -1); // Invalid drop
-        }}
+        onDragEnd={handleDragEnd}
         className={cn("relative touch-none transition-shadow", isSelected && "ring-2 ring-primary ring-offset-2 rounded-sm")}
-        style={{ width: width * scale, height: height * scale }}
+        initial={{ width: width * scale, height: height * scale }}
+        animate={{ width: width * scale, height: height * scale }}
       >
         {cells.map(([r, c], i) => (
           <div
