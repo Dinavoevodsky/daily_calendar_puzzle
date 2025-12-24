@@ -264,6 +264,7 @@ export default function Home() {
                 delete copy[dragState.pieceId];
                 return copy;
               });
+              setSelectedTrayPiece(null);
             }
             setDragState(null);
             return;
@@ -334,6 +335,8 @@ export default function Home() {
     setSelectedPieceId(null);
   };
 
+  const [selectedTrayPiece, setSelectedTrayPiece] = useState<string | null>(null);
+  
   const trayPieces = PIECES.filter(p => !placedPieces.some(pp => pp.id === p.id));
   const GAP = 4;
   const BOARD_PADDING = 8;
@@ -481,22 +484,30 @@ export default function Home() {
               {trayPieces.map(p => {
                 const cells = trayRotations[p.id] || p.cells;
                 const isBeingDragged = dragState?.pieceId === p.id;
+                const isSelected = selectedTrayPiece === p.id;
                 
                 return (
-                  <div key={p.id} className="relative p-2 hover:bg-accent/20 rounded-lg transition-colors group">
+                  <div 
+                    key={p.id} 
+                    className={cn(
+                      "relative p-2 rounded-lg transition-colors",
+                      isSelected ? "bg-accent/30 ring-2 ring-primary" : "hover:bg-accent/20"
+                    )}
+                    onClick={() => setSelectedTrayPiece(isSelected ? null : p.id)}
+                  >
                     <div className={cn(
-                      "absolute -top-10 left-1/2 -translate-x-1/2 flex gap-1 z-50 bg-background/90 backdrop-blur-md rounded-full p-1 border shadow-lg scale-90",
-                      "opacity-0 group-hover:opacity-100 pointer-events-none group-hover:pointer-events-auto"
+                      "absolute -top-10 left-1/2 -translate-x-1/2 flex gap-1 z-50 bg-background/90 backdrop-blur-md rounded-full p-1 border shadow-lg scale-90 transition-opacity",
+                      isSelected ? "opacity-100" : "opacity-0 pointer-events-none"
                     )}>
-                      <Button variant="ghost" size="icon" className="h-7 w-7 rounded-full" onClick={() => handleRotateTray(p.id)}>
+                      <Button variant="ghost" size="icon" className="h-7 w-7 rounded-full" onClick={(e) => { e.stopPropagation(); handleRotateTray(p.id); }}>
                         <RotateCw className="h-3 w-3" />
                       </Button>
-                      <Button variant="ghost" size="icon" className="h-7 w-7 rounded-full" onClick={() => handleFlipTray(p.id)}>
+                      <Button variant="ghost" size="icon" className="h-7 w-7 rounded-full" onClick={(e) => { e.stopPropagation(); handleFlipTray(p.id); }}>
                         <FlipHorizontal className="h-3 w-3" />
                       </Button>
                     </div>
                     <div
-                      onPointerDown={(e) => handlePointerDown(e, p.id, cells, "tray")}
+                      onPointerDown={(e) => { e.stopPropagation(); handlePointerDown(e, p.id, cells, "tray"); }}
                       className="cursor-grab active:cursor-grabbing"
                     >
                       <PieceRenderer piece={p} cells={cells} scale={0.7} opacity={isBeingDragged ? 0.3 : 1} />
