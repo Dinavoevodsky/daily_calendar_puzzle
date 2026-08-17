@@ -1,16 +1,30 @@
 import type { Express } from "express";
-import { createServer, type Server } from "http";
-import { storage } from "./storage";
+import type { Server } from "http";
+import { config } from "./config";
+import { storageKind } from "./db";
+import { startFulfillmentWorker } from "./jobs/worker";
+import { log } from "./logger";
+import { adminRouter } from "./routes/admin";
+import { shopRouter } from "./routes/shop";
+import { seedDemoData } from "./seed";
 
 export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
-  // put application routes here
-  // prefix all routes with /api
+  if (config.seedDemoData) {
+    await seedDemoData();
+  }
 
-  // use storage to perform CRUD operations on the storage interface
-  // e.g. storage.insertUser(user) or storage.getUserByUsername(username)
+  app.get("/api/health", (_req, res) => {
+    res.json({ status: "ok", storage: storageKind, worker: config.worker.enabled });
+  });
+
+  app.use("/api/shop", shopRouter);
+  app.use("/api/admin", adminRouter);
+
+  startFulfillmentWorker();
+  log(`drop shipping API ready (storage: ${storageKind})`);
 
   return httpServer;
 }

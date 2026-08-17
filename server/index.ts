@@ -2,6 +2,10 @@ import express, { type Request, Response, NextFunction } from "express";
 import { registerRoutes } from "./routes";
 import { serveStatic } from "./static";
 import { createServer } from "http";
+import { HttpError } from "./middleware";
+import { log } from "./logger";
+
+export { log };
 
 const app = express();
 const httpServer = createServer(app);
@@ -21,17 +25,6 @@ app.use(
 );
 
 app.use(express.urlencoded({ extended: false }));
-
-export function log(message: string, source = "express") {
-  const formattedTime = new Date().toLocaleTimeString("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-    second: "2-digit",
-    hour12: true,
-  });
-
-  console.log(`${formattedTime} [${source}] ${message}`);
-}
 
 app.use((req, res, next) => {
   const start = Date.now();
@@ -62,12 +55,22 @@ app.use((req, res, next) => {
 (async () => {
   await registerRoutes(httpServer, app);
 
-  app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
+  app.use((err: any, req: Request, res: Response, _next: NextFunction) => {
     const status = err.status || err.statusCode || 500;
     const message = err.message || "Internal Server Error";
 
-    res.status(status).json({ message });
-    throw err;
+    // Unexpected failures are worth a stack trace in the logs; expected ones
+    // (validation, 404s) only need a line.
+    if (status >= 500) {
+      console.error(`${req.method} ${req.path} failed`, err);
+    } else {
+      log(`${req.method} ${req.path} ${status}: ${message}`);
+    }
+
+    const details = err instanceof HttpError ? err.details : undefined;
+    if (!res.headersSent) {
+      res.status(status).json(details === undefined ? { message } : { message, details });
+    }
   });
 
   // importantly only setup vite in development and after
